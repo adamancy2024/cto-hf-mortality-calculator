@@ -1,48 +1,44 @@
-# CTO-HF In-hospital Mortality Risk Calculator
+# CTO-HF in-hospital mortality calculator
 
-Streamlit web deployment for the final Gradient boosting model predicting in-hospital mortality among patients with chronic total occlusion and heart failure.
+This repository contains the final Round 2 revision code and calculator for *BMC Medical Informatics and Decision Making*. The calculator estimates in-hospital mortality after angiography in patients with chronic total occlusion and heart failure.
 
-## Files
+**Research Use Only.** This exploratory calculator has no prospective impact validation. Do not use it to guide clinical decisions or ICU escalation.
 
-- `app.py`: Streamlit web application.
-- `gradient_boosting_cto_hf.joblib`: final fitted Gradient boosting pipeline.
-- `model_metadata.json`: predictors, threshold and validation performance.
-- `cto_hf_prediction_template.csv`: template for batch prediction.
-- `requirements.txt`: Python dependencies.
+## Calculator
 
-## Public deployment
+[Open DynNomapp on shinyapps.io](https://cto-hf-death-nomogram.shinyapps.io/DynNomapp/)
 
-The application is publicly available at:
+The primary model is the five-variable L2-penalized logistic regression (`C = 1.0`) used in the seven-algorithm benchmark. It supersedes the Round 1 gradient boosting calculator. The Shiny app evaluates the closed-form equation without a serialized model.
 
-https://cto-hf-mortality-calculator.streamlit.app/
+In table order, standardize each input using the fixed means and standard deviations in `shiny_app/app.R`. The Center 1 linear predictor is `L = INTERCEPT_STD + sum(BETA_STD * z)`. Raw risk is `expit(L)`. Center 2 risk is `expit(-1.6170414468 + 0.4595328256 * L)`. The latter uses full-cohort local recalibration and should not be interpreted as independent external validation.
 
-No patient-level development or validation data are included in this
-repository.
+| Example | NYHA | NT-proBNP (pg/mL) | Creatinine (umol/L) | Recanalization | Hemoglobin (g/L) | Center 1 raw | Center 2 locally updated |
+|---|---|---:|---:|---|---:|---:|---:|
+| Reference | II | 1000 | 90 | No (0) | 130 | 4.43% | 4.62% |
+| Low risk | II | 1200 | 72 | Yes (1) | 142 | 0.72% | 2.02% |
+| High risk | IV | 6500 | 145 | No (0) | 102 | 48.34% | 16.14% |
 
-## Local Run
+The app opens with the high-risk example. Enter the reference values manually. Both estimates appear together in the summary.
 
-```bash
-pip install -r requirements.txt
-streamlit run app.py
+To run `shiny_app/app.R` locally, start R at the repository root and run
+
+```r
+install.packages(c("shiny", "ggplot2"))
+shiny::runApp("shiny_app")
 ```
 
-On the configured Windows workstation, double-click
-`启动网页计算器.bat` and open `http://127.0.0.1:8501`.
+## Reproducing the analysis
 
-This is a local address rather than a public domain. The page is available
-only while the Streamlit process is running on the workstation. A permanent
-public URL requires deployment to an external hosting service.
+`Analysis_Code/run_r2_v2_analysis.py` runs the benchmark and validation analyses. The calculator runs independently. Full reproduction requires authorized access to the original prepared cohorts and a previous analysis result. These inputs are excluded from this repository.
 
-## Required Predictors
+1. In a local working copy of the script, replace the original absolute paths for `BASE_DIR` and `INT_DIR` with local directories.
+2. Place `Training_1050_analysis.csv`, `Internal_validation_450_analysis.csv` and `External_validation_803_analysis.csv` in `BASE_DIR`. Preserve the original column names, coding, complete predictor set and binary outcome `DEATH`.
+3. Place the original `revision_results.json` in `INT_DIR`. The script reads its `lasso_stability` entry when assembling the results. Use a separate output directory for each run to avoid overwriting prior outputs.
+4. From the repository root, run the following commands in a Python 3 environment.
 
-- `Hb`
-- `Crea`
-- `NT_ProBNP`
-- `NYHA`
-- `Vascular_recanalization`
+```sh
+python -m pip install numpy pandas scipy
+python Analysis_Code/run_r2_v2_analysis.py
+```
 
-`DEATH` is not used as an input for deployment.
-
-## Notes
-
-The fixed classification threshold was selected in the training set and then applied to the internal and external validation cohorts. This web calculator is intended for research presentation and manuscript demonstration.
+The script sets the NumPy seed to 42 and writes `r2_v2_results.json` and `r2_v2_predictions.npz` to `INT_DIR`. Keep prediction files private.
